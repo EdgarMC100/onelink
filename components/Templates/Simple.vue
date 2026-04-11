@@ -1,11 +1,22 @@
 <template>
-  <main class="p-4 bg-white h-full w-full space-y-8 pt-12 max-w-lg mx-auto">
+  <main
+    class="p-4 h-full w-full space-y-8 pt-12 max-w-lg mx-auto min-h-screen relative"
+    :style="backgroundStyle"
+  >
+    <div class="relative bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-xl">
     <div class="text-center">
       <div
         v-if="acc.i"
         class="h-20 w-20 rounded-full overflow-hidden ring ring-slate-200 mx-auto"
       >
-        <img :src="acc.i" alt="name" class="h-full w-full object-cover" />
+        <img
+          ref="profileImage"
+          :src="acc.i"
+          alt="name"
+          class="h-full w-full object-cover"
+          crossorigin="anonymous"
+          @load="onImageLoad"
+        />
       </div>
       <h1 v-if="acc.n" class="text-2xl font-bold mt-4 text-slate-800">
         {{ acc.n }}
@@ -78,6 +89,7 @@
         :key="id"
       />
     </ul>
+    </div>
   </main>
 </template>
 <script setup>
@@ -88,6 +100,50 @@ const props = defineProps({
   },
 });
 
+const profileImage = ref(null);
+const gradientColors = ref({
+  color1: "rgb(255, 255, 255)",
+  color2: "rgb(240, 240, 240)",
+});
+
+const onImageLoad = async () => {
+  if (!profileImage.value || !process.client) return;
+
+  // TODO(human): Improve error handling for CORS-blocked images (like Google user content URLs)
+  // When ColorThief can't read image data, provide a beautiful fallback gradient
+  // Consider using colors like rgb(59, 130, 246) to rgb(147, 51, 234) for a nice default
+  // Also add a helpful console message explaining why extraction failed
+  try {
+    // Dynamically import ColorThief only on client-side
+    const ColorThiefModule = await import("colorthief");
+    // ColorThief might be in default or as a named export
+    const ColorThief = ColorThiefModule.default || ColorThiefModule.ColorThief || ColorThiefModule;
+
+    // Check if we got a constructor
+    if (typeof ColorThief !== 'function') {
+      throw new Error('ColorThief constructor not found');
+    }
+
+    const colorThief = new ColorThief();
+    const palette = colorThief.getPalette(profileImage.value, 2);
+
+    if (palette && palette.length >= 2) {
+      gradientColors.value = {
+        color1: `rgb(${palette[0].join(", ")})`,
+        color2: `rgb(${palette[1].join(", ")})`,
+      };
+    }
+  } catch (error) {
+    console.error("Error extracting colors:", error);
+  }
+};
+
+const backgroundStyle = computed(() => {
+  return {
+    background: `linear-gradient(135deg, ${gradientColors.value.color1}, ${gradientColors.value.color2})`,
+  };
+});
+console.log(backgroundStyle.value);
 const allSocialLinksAreEmpty = computed(() => {
   return (
     !props.acc.f &&
